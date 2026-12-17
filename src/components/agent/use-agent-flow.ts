@@ -1,114 +1,96 @@
-import { useState, useCallback, useRef, useEffect } from "react";
-import type { AgentFlowConfig, StepState } from "./agent-flow.types";
+import { useCallback, useEffect, useState } from "react";
+import type { AgentFlowConfig } from "./agent-flow.types";
 
-interface AgentFlowState {
-  /** How many steps are  visible (1-indexed) */
-  visibleSteps: number;
-  /** Map from step index - > its visual state */
-  stepStates: Map<number, StepState>;
-  /** Is flow complete */
-  isFlowComplete: boolean;
-  /** Number of completed steps (drives the progress bar) */
-  completedCount: number;
-  /** Is flow started */
-  isStarted: boolean;
-}
+/* ─────────────────────────────────────────────────────────
+ * RUN ENGINE
+ *
+ * One index drives the whole run:
+ *   step < active   → done
+ *   step = active   → running (or stopped, if the user hit stop)
+ *   step > active   → not shown yet
+ * Each step has its own duration so the run doesn't tick
+ * like a metronome. Elapsed time is real wall-clock time.
+ * ───────────────────────────────────────────────────────── */
+
+type Phase = "idle" | "running" | "done" | "stopped";
+
+export type StepState = "done" | "active" | "stopped";
 
 export function useAgentFlow(config: AgentFlowConfig) {
-  const intervalMs = config.stepIntervalMs ?? 2000;
-  const totalFlowSteps = config.steps.length;
+  const [phase, setPhase] = useState<Phase>("idle");
+  const [active, setActive] = useState(0);
+  const [startedAt, setStartedAt] = useState<number | null>(null);
+  const [stepStartedAt, setStepStartedAt] = useState<number | null>(null);
+  const [endedAt, setEndedAt] = useState<number | null>(null);
+  const [now, setNow] = useState(() => Date.now());
 
-  const [state, setState] = useState<AgentFlowState>({
-    visibleSteps: 0,
-    stepStates: new Map(),
-    isFlowComplete: false,
-    completedCount: 0,
-    isStarted: false,
-  });
+  const total = config.steps.length;
 
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const start = useCallback(() => {
+    const t = Date.now();
+    setPhase("running");
+    setActive(0);
+    setStartedAt(t);
+    setStepStartedAt(t);
+    setEndedAt(null);
+    setNow(t);
+  }, []);
 
-  const advanceStep = useCallback(() => {
-    setState((prev) => {
-      const newStates = new Map(prev.stepStates);
-      const currentActiveIndex = prev.visibleSteps - 1;
+  const stop = useCallback(() => {
+    setPhase((p) => (p === "running" ? "stopped" : p));
+    setEndedAt((e) => e ?? Date.now());
+  }, []);
 
-      // Mark current active step as completed
-      if (currentActiveIndex >= 0) {
-        newStates.set(currentActiveIndex, "completed");
-      }
-
-      const nextIndex = currentActiveIndex + 1;
-
-      // All steps are done - show result
-      if (nextIndex >= totalFlowSteps) {
-        return {
-          ...prev,
-          stepStates: newStates,
-          isFlowComplete: true,
-          completedCount: totalFlowSteps,
-        };
-      }
-
-      // Reveal next step as active
-      newStates.set(nextIndex, "active");
-      return {
-        ...prev,
-        visibleSteps: nextIndex + 1,
-        stepStates: newStates,
-        completedCount: currentActiveIndex + 1,
-      };
-    });
-  }, [totalFlowSteps]);
-
-  // Auto-advance timer
+  // Advance through steps
   useEffect(() => {
-    if (!state.isStarted || state.isFlowComplete) return;
+    if (phase !== "running") return;
+    const id = setTimeout(() => {
+      if (active + 1 >= total) {
+        setPhase("done");
+        setEndedAt(Date.now());
+      } else {
+        setActive(active + 1);
+        setStepStartedAt(Date.now());
+      }
+    }, config.steps[active]?.durationMs ?? 2500);
+    return () => clearTimeout(id);
+  }, [phase, active, total, config.steps]);
 
-    timerRef.current = setTimeout(() => {
-      advanceStep();
-    }, intervalMs);
+  // Tick the clock while running
+  useEffect(() => {
+    if (phase !== "running") return;
+    const id = setInterval(() => setNow(Date.now()), 250);
+    return () => clearInterval(id);
+  }, [phase]);
 
-    return () => {
-      if (timerRef.current) clearTimeout(timerRef.current);
-    };
-  }, [
-    state.isStarted,
-    state.isFlowComplete,
-    state.visibleSteps,
-    intervalMs,
-    advanceStep,
-  ]);
+  const elapsedMs = startedAt ? (endedAt ?? now) - startedAt : 0;
 
-  const startFlow = useCallback(() => {
-    const initialStates = new Map<number, StepState>();
-    initialStates.set(0, "active");
+  /** How far the live step got, 0–1. Used to freeze its bar segment on stop. */
+  const activeFraction = stepStartedAt
+    ? Math.min(1, ((endedAt ?? now) - stepStartedAt) / (config.steps[active]?.durationMs ?? 1))
+    : 0;
 
-    setState({
-      visibleSteps: 1,
-      stepStates: initialStates,
-      isFlowComplete: false,
-      completedCount: 0,
-      isStarted: true,
-    });
-  }, []);
-
-  const resetFlow = useCallback(() => {
-    if (timerRef.current) clearTimeout(timerRef.current);
-    setState({
-      visibleSteps: 0,
-      stepStates: new Map(),
-      isFlowComplete: false,
-      completedCount: 0,
-      isStarted: false,
-    });
-  }, []);
+  const stateOf = (i: number): StepState | null => {
+    if (phase === "done") return "done";
+    if (i < active) return "done";
+    if (i === active) return phase === "stopped" ? "stopped" : "active";
+    return null;
+  };
 
   return {
-    ...state,
-    totalSteps: config.totalSteps,
-    totalFlowSteps,
-    startFlow,
-    resetFlow,
+    phase,
+    active,
+    total,
+    elapsedMs,
+    activeFraction,
+    completedSteps: phase === "done" ? total : active,
+    start,
+    stop,
+    stateOf,
   };
+}
+
+export function formatElapsed(ms: number) {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }

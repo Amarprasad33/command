@@ -30,6 +30,11 @@ interface ShimmeringTextProps {
   color?: string;
   /** Shimmer gradient color */
   shimmerColor?: string;
+  /**
+   * Fade the text in on mount. Turn off when a parent already fades in,
+   * otherwise the two opacities multiply and the text arrives last.
+   */
+  fadeIn?: boolean;
 }
 
 export function ShimmeringText({
@@ -45,6 +50,7 @@ export function ShimmeringText({
   spread = 2,
   color,
   shimmerColor,
+  fadeIn = true,
 }: ShimmeringTextProps) {
   const ref = useRef<HTMLSpanElement>(null);
   const isInView = useInView(ref, { once, margin: inViewMargin });
@@ -78,7 +84,7 @@ export function ShimmeringText({
       }
       initial={{
         backgroundPosition: "100% center",
-        opacity: 0,
+        opacity: fadeIn ? 0 : 1,
       }}
       animate={
         shouldAnimate

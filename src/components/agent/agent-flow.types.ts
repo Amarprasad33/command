@@ -1,31 +1,62 @@
-import type { LucideIcon } from "lucide-react";
+/** Where a piece of evidence came from. Drives the icon on chips and sources. */
+export type SourceKind = "crm" | "email" | "call" | "news" | "web" | "jobs" | "rox";
 
-/** A single chip shown below a step */
-export type SearchChip = {
-  icon: "search" | "briefcase" | "file";
-  label: string;
-  hasArrow?: boolean;
+export type Tone = "positive" | "negative" | "neutral";
+
+export type FlowKind = "weekly-brief" | "signal-scan" | "follow-up";
+
+export type Source = {
+  id: string;
+  kind: SourceKind;
+  title: string;
+  publisher: string;
+  when: string;
 };
 
-/** Each step in the agent flow */
+/** A source as it appears in a finished brief: numbered in order of first citation. */
+export type CitedSource = Source & { n: number };
+
+export type Finding = {
+  id: string;
+  title: string;
+  detail: string;
+  tone: Tone;
+  when: string;
+  /** Source ids */
+  sources: string[];
+};
+
+export type NextStep = { id: string; text: string; due: string };
+
+export type EmailDraft = { to: string; subject: string; body: string };
+
+export type BriefSection = { id: string; title: string; findings: Finding[] };
+
+export type AgentBrief = {
+  tldr: string;
+  sections: BriefSection[];
+  nextSteps: NextStep[];
+  sources: CitedSource[];
+  email: EmailDraft;
+  /** The follow-up flow leads with the draft, so it starts open. */
+  emailOpenByDefault: boolean;
+};
+
+/** A tool call inside a step. Present tense while running, a result once done. */
+export type StepTool = { kind: SourceKind; label: string; doneLabel: string };
+
 export type AgentStep = {
-  text: string;
-  chips: SearchChip[];
+  title: string;
+  doneTitle: string;
+  tools: StepTool[];
+  durationMs: number;
 };
 
-/** The final result shown after all steps are completed */
-export type AgentResult = {
-  summary: string;
-  findings: string[];
-};
-
-/** Full flow configuration */
 export type AgentFlowConfig = {
-  totalSteps: number;
+  kind: FlowKind;
+  title: string;
   steps: AgentStep[];
-  result: AgentResult;
-  stepIntervalMs?: number;
+  brief: AgentBrief;
 };
 
-/** The visual state of each individual step */
-export type StepState = "active" | "completed";
+export type RunStatus = "running" | "done" | "stopped";

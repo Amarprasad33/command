@@ -1,9 +1,10 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
-import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
+import { SidebarProvider } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/app-sidebar";
-import { ChatProvider } from "@/components/chat-context";
+import { CommandPalette } from "@/components/command-palette";
+import { Providers } from "@/components/providers";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -15,14 +16,15 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
+const description =
+  "A concept for Rox: an account-aware agent that reads your CRM, inbox and calls, then hands you a sourced brief and the next move.";
+
 export const metadata: Metadata = {
   title: "Command — AI by Rox",
-  description:
-    "Command is an AI-powered chatbot built for Rox, designed to help teams run account research, weekly briefs, and outreach workflows in seconds.",
+  description,
   openGraph: {
     title: "Command — AI by Rox",
-    description:
-      "Command is an AI-powered chatbot built for Rox, designed to help teams run account research, weekly briefs, and outreach workflows in seconds.",
+    description,
     siteName: "Command",
     locale: "en_US",
     type: "website",
@@ -38,13 +40,16 @@ export const metadata: Metadata = {
   twitter: {
     card: "summary_large_image",
     title: "Command — AI by Rox",
-    description:
-      "Command is an AI-powered chatbot built for Rox, designed to help teams run account research, weekly briefs, and outreach workflows in seconds.",
+    description,
     images: ["/assets/images/og-command.png"],
   },
   icons: {
     icon: "/assets/logos/rox.svg",
   },
+};
+
+export const viewport: Viewport = {
+  themeColor: "#121212",
 };
 
 export default function RootLayout({
@@ -54,15 +59,14 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <body
-        className={`${geistSans.variable} ${geistMono.variable} font-sans antialiased`}
-      >
-        <ChatProvider>
+      <body className={`${geistSans.variable} ${geistMono.variable} font-sans antialiased`}>
+        <Providers>
           <SidebarProvider>
             <AppSidebar />
-            {children}
+            <main className="flex h-svh min-w-0 flex-1 flex-col">{children}</main>
+            <CommandPalette />
           </SidebarProvider>
-        </ChatProvider>
+        </Providers>
       </body>
     </html>
   );

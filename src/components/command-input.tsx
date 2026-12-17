@@ -1,18 +1,12 @@
 "use client";
 
-import { useRef, useState } from "react";
-import { AudioLines, Bookmark } from "lucide-react";
-import {
-  ArrowUp,
-  CaretUpDown,
-  StopMessage,
-  Notion,
-  OpenAI,
-  Polar,
-  Stripe,
-} from "./icons";
+import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { AnimatePresence, motion } from "motion/react";
+import { ArrowUp, Check, ChevronsUpDown, Square } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useChatContext } from "./chat-context";
+import { ACCOUNTS, type Account } from "./data/accounts";
+import { AccountLogo } from "./account-logo";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -20,142 +14,247 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
-const ACCOUNTS = [
-  {
-    id: "stripe",
-    name: "Stripe",
-    icon: Stripe,
-    shortName: "S",
-    color: "#635BFF",
-  },
-  {
-    id: "notion",
-    name: "Notion",
-    icon: Notion,
-    shortName: "N",
-    color: "#000000",
-  },
-  {
-    id: "openai",
-    name: "OpenAI",
-    icon: OpenAI,
-    shortName: "O",
-    color: "#10A37F",
-  },
-  {
-    id: "polar",
-    name: "Polar",
-    icon: Polar,
-    shortName: "P",
-    color: "#000000",
-  },
-];
+const EASE = [0.23, 1, 0.32, 1] as const;
+const MAX_HEIGHT = 200;
+
+/** `…ask about @no` → { query: "no", start } when the caret-end is inside an @mention. */
+function readMention(value: string) {
+  const m = value.match(/(?:^|\s)@(\w*)$/);
+  if (!m) return null;
+  const query = m[1].toLowerCase();
+  return {
+    start: value.length - m[1].length - 1,
+    options: ACCOUNTS.filter((a) => a.name.toLowerCase().includes(query)),
+  };
+}
+
+function MentionMenu({
+  options,
+  active,
+  onHover,
+  onPick,
+}: {
+  options: Account[];
+  active: number;
+  onHover: (i: number) => void;
+  onPick: (a: Account) => void;
+}) {
+  return (
+    <motion.div
+      initial={{ opacity: 0, transform: "translateY(4px) scale(0.97)" }}
+      animate={{ opacity: 1, transform: "translateY(0px) scale(1)" }}
+      exit={{ opacity: 0, transform: "translateY(4px) scale(0.97)", transition: { duration: 0.1, ease: EASE } }}
+      transition={{ duration: 0.15, ease: EASE }}
+      style={{ transformOrigin: "bottom left" }}
+      className="absolute bottom-full left-0 z-20 mb-2 w-72 rounded-xl border border-line-strong bg-surface-1 p-1 shadow-[0_16px_40px_rgb(0_0_0/0.5)]"
+    >
+      <div className="px-2.5 pb-1 pt-1.5 text-xs text-fg-3">Switch account</div>
+      <div role="listbox" id="mention-list" aria-label="Accounts">
+        {options.map((a, i) => (
+          <button
+            key={a.id}
+            id={`mention-${a.id}`}
+            type="button"
+            role="option"
+            aria-selected={i === active}
+            onMouseEnter={() => onHover(i)}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => onPick(a)}
+            className={cn(
+              "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm transition-colors",
+              i === active ? "bg-surface-2 text-fg" : "text-fg-2",
+            )}
+          >
+            <AccountLogo account={a} />
+            {a.name}
+            <span className="ml-auto text-xs text-fg-3">{a.deal.stage}</span>
+          </button>
+        ))}
+      </div>
+    </motion.div>
+  );
+}
 
 export default function CommandInput() {
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const [isMultiline, setIsMultiline] = useState(false);
+  const { account, setAccountId, sendMessage, isAgentRunning, stopAgent } = useChatContext();
   const [value, setValue] = useState("");
-  const [selectedAccount, setSelectedAccount] = useState(ACCOUNTS[0]);
-  const { sendMessage, isAgentRunning } = useChatContext();
+  const [mentionIdx, setMentionIdx] = useState(0);
+  const [mentionDismissed, setMentionDismissed] = useState(false);
+  const ta = useRef<HTMLTextAreaElement>(null);
 
-  const handleInput = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
-    setValue(e.target.value);
-    e.target.style.height = "auto";
-    const newHeight = Math.min(e.target.scrollHeight, 180);
-    e.target.style.height = `${newHeight}px`;
-    setIsMultiline(newHeight > 28);
+  const mention = useMemo(() => readMention(value), [value]);
+  const mentionOpen = !!mention && !mentionDismissed && mention.options.length > 0;
+  const canSend = value.trim().length > 0 && !isAgentRunning;
+
+  // Auto-grow, capped.
+  useLayoutEffect(() => {
+    const el = ta.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, MAX_HEIGHT)}px`;
+  }, [value]);
+
+  const pick = (a: Account) => {
+    if (!mention) return;
+    setAccountId(a.id);
+    setValue((v) => v.slice(0, mention.start).replace(/\s+$/, (s) => (s ? " " : "")));
+    setMentionDismissed(false);
+    ta.current?.focus();
   };
 
-  const handleSend = () => {
-    if (!value.trim() || isAgentRunning) return;
+  const send = () => {
+    if (!canSend) return;
     sendMessage(value);
     setValue("");
-    if (textareaRef.current) {
-      textareaRef.current.style.height = "auto";
-    }
-    setIsMultiline(false);
   };
 
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === "Enter" && !e.shiftKey) {
+  const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (mentionOpen && mention) {
+      const n = mention.options.length;
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        setMentionIdx((i) => (i + 1) % n);
+        return;
+      }
+      if (e.key === "ArrowUp") {
+        e.preventDefault();
+        setMentionIdx((i) => (i - 1 + n) % n);
+        return;
+      }
+      if (e.key === "Enter" || e.key === "Tab") {
+        e.preventDefault();
+        pick(mention.options[Math.min(mentionIdx, n - 1)]);
+        return;
+      }
+      if (e.key === "Escape") {
+        e.preventDefault();
+        setMentionDismissed(true);
+        return;
+      }
+    }
+    if (e.key === "Escape" && isAgentRunning) {
       e.preventDefault();
-      handleSend();
+      stopAgent();
+      return;
+    }
+    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+      e.preventDefault();
+      send();
     }
   };
+
+  const activeOption = mentionOpen && mention ? mention.options[mentionIdx] : undefined;
 
   return (
-    <div className="flex w-full max-w-[792px] flex-col rounded-2xl border border-surface-border bg-surface-sunken">
-      {/* Input Area */}
-      <div
-        className={cn(
-          "relative flex rounded-2xl border border-surface-border bg-surface-input px-4 py-4 -translate-y-px -translate-x-px w-[calc(100%+2px)] transition-all",
-          isMultiline ? "flex-col items-end gap-2" : "items-end",
+    <div className="relative">
+      <AnimatePresence>
+        {mentionOpen && mention && (
+          <MentionMenu
+            options={mention.options}
+            active={Math.min(mentionIdx, mention.options.length - 1)}
+            onHover={setMentionIdx}
+            onPick={pick}
+          />
         )}
-      >
+      </AnimatePresence>
+
+      <div className="rounded-2xl border border-line bg-surface-1 shadow-[0_1px_0_rgb(255_255_255/0.03)_inset,0_8px_24px_rgb(0_0_0/0.25)] transition-colors duration-150 focus-within:border-line-strong">
+        <label htmlFor="command" className="sr-only">
+          Ask Command about {account.name}
+        </label>
         <textarea
-          ref={textareaRef}
+          id="command"
+          ref={ta}
           rows={1}
           value={value}
-          placeholder="Type @ to change account"
-          onChange={handleInput}
-          onKeyDown={handleKeyDown}
-          className="w-full resize-none bg-transparent text-sm leading-relaxed text-sidebar-primary placeholder:text-sidebar-secondary focus:outline-none min-h-[28px] overflow-auto no-scrollbar"
+          onChange={(e) => {
+            setValue(e.target.value);
+            setMentionDismissed(false);
+            setMentionIdx(0);
+          }}
+          onKeyDown={onKeyDown}
+          placeholder={`Ask about ${account.name}, or @ to switch`}
+          role="combobox"
+          aria-expanded={mentionOpen}
+          aria-controls="mention-list"
+          aria-autocomplete="list"
+          aria-activedescendant={activeOption ? `mention-${activeOption.id}` : undefined}
+          className="no-scrollbar block min-h-[52px] w-full resize-none bg-transparent px-4 pb-1 pt-3.5 text-[15px] leading-6 text-fg placeholder:text-fg-3 focus:outline-none focus-visible:outline-none"
         />
-        <button
-          onClick={handleSend}
-          disabled={isAgentRunning || !value.trim()}
-          className={cn(
-            "flex shrink-0 items-center justify-center rounded-full bg-surface-elevated hover:bg-surface-chip-border text-sidebar-primary transition-colors h-8 w-8 shadow-[0_2px_5px_0px_#00000024]",
-            !isMultiline && "ml-3",
-            (isAgentRunning || !value.trim()) &&
-              "opacity-40 cursor-not-allowed",
-          )}
-        >
-          {isAgentRunning ? (
-            <StopMessage className="h-4 w-4" />
-          ) : (
-            <ArrowUp className="h-4 w-4" />
-          )}
-        </button>
-      </div>
 
-      {/* Footer Area */}
-      <div className="flex items-center justify-between px-3.5 pb-2.5 pt-2">
-        <div className="flex items-center gap-3">
-          <button className="text-sidebar-secondary hover:text-sidebar-primary transition-colors ml-0.5">
-            <Bookmark className="h-[18px] w-[18px] stroke-[1.5]" />
-          </button>
-
-          {/* Account Pill */}
+        <div className="flex items-center gap-2 px-2.5 pb-2.5 pt-1">
           <DropdownMenu>
-            <DropdownMenuTrigger>
-              <div className="flex items-center gap-1.5 rounded-lg border border-surface-elevated bg-surface-input pl-1 pr-2 py-1 text-xs text-sidebar-primary hover:bg-surface-elevated-hover transition-colors outline-none focus:ring-1 focus:ring-[#444]">
-                <selectedAccount.icon className="h-5 w-5 shrink-0" />
-                <span className="font-medium mr-1">{selectedAccount.name}</span>
-                <CaretUpDown className="h-3 w-3 text-[#ACACAC]" />
-              </div>
+            <DropdownMenuTrigger
+              aria-label={`Account: ${account.name}. Change account`}
+              className="inline-flex h-7 items-center gap-1.5 rounded-lg border border-line bg-surface-2/60 pl-1.5 pr-1.5 text-[13px] text-fg-2 outline-none transition-colors hover:border-line-strong hover:text-fg data-[popup-open]:border-line-strong data-[popup-open]:text-fg"
+            >
+              {/* Often switched from the keyboard (@mention), so a quick crossfade, no bounce. */}
+              <motion.span
+                key={account.id}
+                initial={{ opacity: 0, filter: "blur(2px)" }}
+                animate={{ opacity: 1, filter: "blur(0px)", transitionEnd: { filter: "none" } }}
+                transition={{ duration: 0.15, ease: EASE }}
+                className="inline-flex items-center gap-1.5"
+              >
+                <AccountLogo account={account} className="size-3.5" />
+                {account.name}
+              </motion.span>
+              <ChevronsUpDown className="size-3 text-fg-3" />
             </DropdownMenuTrigger>
             <DropdownMenuContent
+              side="top"
               align="start"
               sideOffset={8}
-              className="w-[140px] rounded-xl border-0 bg-surface-input p-2 flex flex-col gap-1 shadow-[0_8px_30px_rgb(0,0,0,0.4)]"
+              className="w-64 rounded-xl border border-line-strong bg-surface-1 p-1 shadow-[0_16px_40px_rgb(0_0_0/0.5)] ring-0"
             >
-              {ACCOUNTS.map((account) => (
+              <div className="px-2.5 pb-1 pt-1.5 text-xs text-fg-3">Your book</div>
+              {ACCOUNTS.map((a) => (
                 <DropdownMenuItem
-                  key={account.id}
-                  className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 text-sm text-sidebar-primary hover:text-sidebar-accent-primary hover:bg-sidebar-accent-hover focus:bg-sidebar-accent-hover"
-                  onClick={() => setSelectedAccount(account)}
+                  key={a.id}
+                  onClick={() => setAccountId(a.id)}
+                  className="gap-2.5 rounded-lg px-2.5 py-2 text-sm text-fg-2 focus:bg-surface-2 focus:text-fg"
                 >
-                  <account.icon className="h-5 w-5 shrink-0" />
-                  {account.name}
+                  <AccountLogo account={a} />
+                  <span className="flex-1">{a.name}</span>
+                  {a.id === account.id ? (
+                    <Check className="size-3.5 text-gold" />
+                  ) : (
+                    <span className="text-xs text-fg-3">{a.deal.stage}</span>
+                  )}
                 </DropdownMenuItem>
               ))}
             </DropdownMenuContent>
           </DropdownMenu>
-        </div>
 
-        <div className="text-[11px] text-text-disabled mr-1">
-          Command can make mistakes
+          <span className="ml-auto hidden text-[11px] text-fg-4 sm:block">
+            {isAgentRunning ? "Working… Esc to stop" : "↵ to send · ⇧↵ new line"}
+          </span>
+
+          {isAgentRunning ? (
+            <button
+              type="button"
+              onClick={stopAgent}
+              aria-label="Stop run"
+              className="ml-auto grid size-8 shrink-0 place-items-center rounded-full bg-fg text-bg transition-[scale,background-color] duration-150 hover:bg-fg-2 active:scale-[0.92] sm:ml-0"
+            >
+              <Square className="size-3 fill-current" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={send}
+              disabled={!canSend}
+              aria-label="Send"
+              className={cn(
+                "ml-auto grid size-8 shrink-0 place-items-center rounded-full transition-[scale,background-color,color] duration-150 active:scale-[0.92] sm:ml-0",
+                canSend
+                  ? "bg-gold text-gold-ink hover:bg-gold-bright"
+                  : "cursor-not-allowed bg-surface-3 text-fg-4",
+              )}
+            >
+              <ArrowUp className="size-4" strokeWidth={2.25} />
+            </button>
+          )}
         </div>
       </div>
     </div>

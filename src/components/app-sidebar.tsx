@@ -1,4 +1,7 @@
 "use client";
+
+import { Bookmark, Search, SquarePen } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
 import {
   Sidebar,
   SidebarContent,
@@ -10,264 +13,231 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarTrigger,
+  useSidebar,
 } from "@/components/ui/sidebar";
-import {
-  CaretUpDown,
-  Folder,
-  More,
-  NewCommand,
-  RoxLockup_sm,
-  Search,
-  SidebarIcon,
-} from "@/components/icons";
-import { useSidebar } from "@/components/ui/sidebar";
-import { cn } from "@/lib/utils";
-import { AnimatePresence, motion } from "motion/react";
-import { useChatContext } from "./chat-context";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { cn } from "@/lib/utils";
+import { RoxLockup_sm } from "./icons";
+import { useChatContext } from "./chat-context";
+import { ACCOUNTS, getAccount } from "./data/accounts";
+import { AccountLogo } from "./account-logo";
 
-const SAVED_PROMPTS = [
-  "Weekly reports for this account",
-  "Outreach campaigns last month and the results",
-  "Monthly reports for this account",
-  "Monthly reports for this account",
-  "Monthly reports for this account",
-  "Monthly reports for this account",
-];
+const ITEM =
+  "h-8 gap-2.5 px-2 text-sm text-fg-2 hover:bg-surface-2 hover:text-fg data-active:bg-surface-2 data-active:font-normal data-active:text-fg [&_svg]:size-4";
+
+function GroupLabel({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="px-2 pb-1 pt-1 text-xs font-medium text-fg-3 group-data-[collapsible=icon]:hidden">
+      {children}
+    </div>
+  );
+}
 
 export function AppSidebar() {
-  const { state } = useSidebar();
-  const { resetChat, sendMessage } = useChatContext();
+  const { state, isMobile, setOpenMobile } = useSidebar();
+  const {
+    account,
+    setAccountId,
+    resetChat,
+    sendMessage,
+    savedPrompts,
+    recents,
+    setPaletteOpen,
+    isAgentRunning,
+  } = useChatContext();
 
-  const navItems = [
-    {
-      title: "New Command",
-      icon: NewCommand,
-      url: "#",
-      onClick: () => resetChat(),
-      dropdown: null,
-    },
-    {
-      title: "Search Accounts",
-      icon: Search,
-      url: "#",
-      onClick: () => {},
-      dropdown: null,
-    },
-    {
-      title: "Saved Prompts",
-      icon: Folder,
-      url: "#",
-      onClick: null,
-      dropdown: "saved-prompts",
-    },
-  ];
-
-  const commands = [
-    {
-      title: "Account developments for passports",
-      url: "#",
-      onClick: () => {},
-    },
-    { title: "Weekly reports ", url: "#", onClick: () => {} },
-    { title: "Outreach campaigns last month", url: "#", onClick: () => {} },
-  ];
+  const collapsed = state === "collapsed" && !isMobile;
+  const closeOnMobile = () => isMobile && setOpenMobile(false);
 
   return (
-    <Sidebar collapsible="icon" className="border-r-0 bg-sidebar">
-      <SidebarHeader className="p-xs">
-        <SidebarMenu>
-          <SidebarMenuItem>
-            <div
-              className={cn(
-                "data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground p-xs flex items-center",
-                state === "collapsed"
-                  ? "justify-center flex-col"
-                  : "flex-row justify-between",
-              )}
-            >
-              <div
-                className="flex aspect-square w-fit items-center justify-center text-sidebar-primary-foreground"
-                onClick={resetChat}
-              >
-                <RoxLockup_sm
-                  className={cn(
-                    "w-9! h-5!",
-                    state === "collapsed" && "w-7! h-4!",
-                  )}
-                />
-              </div>
-              <motion.div
-                layoutId="sidebar-trigger"
-                className="hover:bg-surface-hover rounded-md"
-              >
-                <SidebarTrigger>
-                  <SidebarIcon />
-                </SidebarTrigger>
-              </motion.div>
-            </div>
-          </SidebarMenuItem>
-        </SidebarMenu>
+    <Sidebar collapsible="icon" className="border-r border-line">
+      <SidebarHeader className="px-2 pb-1 pt-3">
+        <div
+          className={cn(
+            "flex items-center",
+            collapsed ? "flex-col gap-3" : "justify-between pl-2",
+          )}
+        >
+          <button
+            type="button"
+            onClick={() => {
+              resetChat();
+              closeOnMobile();
+            }}
+            aria-label="Command home"
+            className="rounded-md"
+          >
+            <RoxLockup_sm className={cn("h-5 w-9", collapsed && "h-4 w-7")} />
+          </button>
+          <SidebarTrigger className="text-fg-3 hover:text-fg" />
+        </div>
       </SidebarHeader>
 
-      <SidebarContent className="p-0">
-        <SidebarGroup className="p-xs">
+      <SidebarContent className="gap-0">
+        <SidebarGroup className="px-2 py-2">
           <SidebarGroupContent>
-            <SidebarMenu>
+            <SidebarMenu className="gap-0.5">
               <SidebarMenuItem>
-                <div
-                  className={cn(
-                    "text-xs p-xs text-sidebar-secondary font-medium",
-                    state === "collapsed" && "hidden",
-                  )}
+                <SidebarMenuButton
+                  tooltip="New command"
+                  className={ITEM}
+                  onClick={() => {
+                    resetChat();
+                    closeOnMobile();
+                  }}
                 >
-                  Agents
-                </div>
+                  <SquarePen />
+                  <span>New command</span>
+                </SidebarMenuButton>
               </SidebarMenuItem>
 
-              {navItems.map((item) =>
-                item.dropdown === "saved-prompts" ? (
-                  <SidebarMenuItem key={item.title}>
-                    <div className="w-full">
-                      <DropdownMenu>
-                        <DropdownMenuTrigger
-                          render={
-                            <SidebarMenuButton
-                              className="w-full group p-xs hover:bg-sidebar-accent-hover text-sidebar-primary hover:text-sidebar-accent-primary"
-                              tooltip={item.title}
-                            />
-                          }
-                        >
-                          <item.icon className="shrink-0 text-sidebar-primary group-hover/menu-item:text-sidebar-accent-primary" />
-                          <span className="text-base font-normal group-hover/menu-item:text-sidebar-accent-primary">
-                            {item.title}
-                          </span>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent
-                          side="right"
-                          align="start"
-                          sideOffset={12}
-                          className="w-[280px] p-xs rounded-xl border border-surface-border bg-surface-input flex flex-col shadow-[0_8px_30px_rgb(0,0,0,0.5)]"
-                        >
-                          {/* Header */}
-                          <div className="flex items-center gap-2.5 px-2 py-2 mb-1">
-                            <Folder className="h-[18px] w-[18px] text-sidebar-accent-primary shrink-0" />
-                            <span className="text-base font-semibold text-sidebar-primary">
-                              Saved Prompts
-                            </span>
-                          </div>
-                          {/* Prompt List */}
-                          {SAVED_PROMPTS.map((prompt, i) => (
-                            <DropdownMenuItem
-                              key={i}
-                              className="flex cursor-pointer items-center rounded-lg px-xs py-xs text-sm text-sidebar-primary hover:text-sidebar-accent-primary hover:bg-sidebar-accent-hover focus:bg-sidebar-accent-hover truncate"
-                              onClick={() => sendMessage(prompt)}
-                            >
-                              <span className="truncate">{prompt}</span>
-                            </DropdownMenuItem>
-                          ))}
-                        </DropdownMenuContent>
-                      </DropdownMenu>
+              <SidebarMenuItem>
+                <SidebarMenuButton
+                  tooltip="Search  ⌘K"
+                  className={ITEM}
+                  onClick={() => {
+                    closeOnMobile();
+                    setPaletteOpen(true);
+                  }}
+                >
+                  <Search />
+                  <span className="flex-1">Search</span>
+                  <kbd className="font-sans text-[11px] text-fg-4 group-data-[collapsible=icon]:hidden">
+                    ⌘K
+                  </kbd>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+
+              <SidebarMenuItem>
+                <DropdownMenu>
+                  <DropdownMenuTrigger
+                    render={<SidebarMenuButton tooltip="Saved prompts" className={ITEM} />}
+                  >
+                    <Bookmark />
+                    <span>Saved prompts</span>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent
+                    side={isMobile ? "bottom" : "right"}
+                    align="start"
+                    sideOffset={10}
+                    className="w-72 rounded-xl border border-line-strong bg-surface-1 p-1 shadow-[0_16px_40px_rgb(0_0_0/0.5)] ring-0"
+                  >
+                    <div className="px-2.5 pb-1 pt-1.5 text-xs text-fg-3">
+                      Runs on {account.name}
                     </div>
-                  </SidebarMenuItem>
-                ) : (
-                  <SidebarMenuItem key={item.title}>
-                    <SidebarMenuButton
-                      className="group p-xs hover:bg-sidebar-accent-hover text-sidebar-primary hover:text-sidebar-accent-primary"
-                      tooltip={item.title}
-                      render={<a href={item.url} />}
-                      onClick={item.onClick ?? undefined}
-                    >
-                      <item.icon className="text-sidebar-primary group-hover/menu-item:text-sidebar-accent-primary" />
-                      <span className="text-base font-normal group-hover/menu-item:text-sidebar-accent-primary">
-                        {item.title}
-                      </span>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                ),
-              )}
+                    {savedPrompts.length === 0 && (
+                      <div className="px-2.5 py-2 text-sm text-fg-3">
+                        Bookmark a prompt in the thread to keep it here.
+                      </div>
+                    )}
+                    {savedPrompts.map((p) => (
+                      <DropdownMenuItem
+                        key={p}
+                        disabled={isAgentRunning}
+                        onClick={() => {
+                          sendMessage(p);
+                          closeOnMobile();
+                        }}
+                        className="rounded-lg px-2.5 py-2 text-sm text-fg-2 focus:bg-surface-2 focus:text-fg"
+                      >
+                        <span className="truncate">{p}</span>
+                      </DropdownMenuItem>
+                    ))}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </SidebarMenuItem>
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
 
-        {state === "expanded" && (
-          <SidebarGroup className="p-xs">
-            <SidebarGroupContent>
-              <SidebarMenu>
-                <SidebarMenuItem>
-                  <div
-                    className={cn(
-                      "text-xs p-xs text-sidebar-secondary font-medium",
-                    )}
+        <SidebarGroup className="px-2 py-2">
+          <GroupLabel>Your book</GroupLabel>
+          <SidebarGroupContent>
+            <SidebarMenu className="gap-0.5">
+              {ACCOUNTS.map((a) => (
+                <SidebarMenuItem key={a.id}>
+                  <SidebarMenuButton
+                    tooltip={a.name}
+                    isActive={a.id === account.id}
+                    className={ITEM}
+                    onClick={() => {
+                      setAccountId(a.id);
+                      closeOnMobile();
+                    }}
                   >
-                    Commands
-                  </div>
-                </SidebarMenuItem>
-
-                {commands.map((item) => (
-                  <SidebarMenuItem key={item.title}>
-                    <SidebarMenuButton
-                      className="group p-xs hover:bg-sidebar-accent-hover text-sidebar-primary hover:text-sidebar-accent-primary"
-                      tooltip={item.title}
-                      render={<a href={item.url} />}
-                      onClick={item.onClick}
-                    >
-                      <span className="text-base font-normal group-hover/menu-item:text-sidebar-accent-primary">
-                        {item.title}
+                    <AccountLogo account={a} />
+                    <span className="flex-1">{a.name}</span>
+                    {a.newSignals > 0 && (
+                      // Quiet: gold is kept for the live run and the next action, not four static counts.
+                      <span className="text-[11px] tabular-nums text-fg-3 group-data-[collapsible=icon]:hidden">
+                        {a.newSignals} new
                       </span>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                ))}
-                <SidebarMenuItem>
-                  <SidebarMenuButton className="group p-xs text-sidebar-secondary hover:text-sidebar-secondary-hover">
-                    <More className="text-sidebar-secondary group-hover/menu-item:text-sidebar-secondary-hover" />
-                    <span className="text-sm font-normal">View All</span>
+                    )}
                   </SidebarMenuButton>
                 </SidebarMenuItem>
+              ))}
+            </SidebarMenu>
+          </SidebarGroupContent>
+        </SidebarGroup>
+
+        {!collapsed && (
+          <SidebarGroup className="px-2 py-2">
+            <GroupLabel>Recent</GroupLabel>
+            <SidebarGroupContent>
+              <SidebarMenu className="gap-0.5">
+                {recents.map((r) => {
+                  const a = getAccount(r.accountId);
+                  return (
+                    <SidebarMenuItem key={r.id}>
+                      <SidebarMenuButton
+                        className={cn(ITEM, "group/recent")}
+                        disabled={isAgentRunning}
+                        onClick={() => {
+                          sendMessage(r.prompt, { accountId: r.accountId, fresh: true });
+                          closeOnMobile();
+                        }}
+                      >
+                        <AccountLogo account={a} className="opacity-70" />
+                        <span className="flex-1 truncate">{r.prompt}</span>
+                        <span className="hidden shrink-0 text-[11px] text-fg-4 group-hover/recent:inline">
+                          {r.when}
+                        </span>
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                  );
+                })}
               </SidebarMenu>
             </SidebarGroupContent>
           </SidebarGroup>
         )}
       </SidebarContent>
 
-      <SidebarFooter className="p-xs">
-        <SidebarMenu>
-          <SidebarMenuItem>
-            <SidebarMenuButton
-              size="lg"
-              className={cn(
-                "p-xs flex",
-                state === "expanded" && "hover:bg-surface-hover",
-              )}
-            >
-              <div className="min-w-8 min-h-8 rounded-full bg-[#263628] flex items-center justify-center">
-                <span className="text-[#6DC06B]">Y</span>
-              </div>
-              <AnimatePresence mode="wait">
-                {state === "expanded" && (
-                  <motion.div
-                    layout
-                    className="flex w-full items-center"
-                    initial={{ opacity: 0.7, x: -15, filter: "blur(4px)" }}
-                    animate={{ opacity: 1, x: 0, filter: "blur(0px)" }}
-                    exit={{ opacity: 0, x: -15, filter: "blur(4px)" }}
-                  >
-                    <div className="flex flex-col gap-0.5 leading-none">
-                      <span className="font-semibold">Yuma</span>
-                      <span className="text-xs text-muted-foreground">Rox</span>
-                    </div>
-                    <CaretUpDown className="ml-auto" />
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </SidebarMenuButton>
-          </SidebarMenuItem>
-        </SidebarMenu>
+      <SidebarFooter className="p-2">
+        <div className={cn("flex items-center gap-2.5 px-1 py-1.5", collapsed && "justify-center px-0")}>
+          <span className="grid size-7 shrink-0 place-items-center rounded-full bg-gold-soft text-xs font-medium text-gold">
+            Y
+          </span>
+          <AnimatePresence initial={false}>
+            {!collapsed && (
+              <motion.div
+                key="profile"
+                initial={{ opacity: 0, transform: "translateX(-15px)", filter: "blur(4px)" }}
+                animate={{ opacity: 1, transform: "translateX(0px)", filter: "blur(0px)" }}
+                exit={{ opacity: 0, transform: "translateX(-15px)", filter: "blur(4px)" }}
+                transition={{ duration: 0.25, ease: [0.23, 1, 0.32, 1] }}
+                className="min-w-0 leading-tight"
+              >
+                <div className="text-sm text-fg">Yuma</div>
+                <div className="text-xs text-fg-3">Demo workspace</div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
       </SidebarFooter>
     </Sidebar>
   );
